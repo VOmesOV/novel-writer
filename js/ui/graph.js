@@ -1,6 +1,6 @@
 // graph.js — ผังความสัมพันธ์ตัวละคร: node ลากได้, เส้นเชื่อมมีป้าย, ซูม/แพนได้
 import { listCharacters, listRelations, createRelation, put, get, listPhases, imageUrl } from '../store.js';
-import { esc, openModal, confirmDialog, toast, debounce, PALETTE, colorPickerHtml, bindColorPicker } from './components.js';
+import { esc, openModal, confirmDialog, toast, debounce, PALETTE, colorPickerHtml, bindColorPicker, bindPanZoom, clampZoom } from './components.js';
 import { dbPut, dbDelete } from '../db.js';
 
 const R = 27; // รัศมี node
@@ -36,7 +36,7 @@ export async function render(host, ctx) {
         <button id="z-out">−</button>
       </div>
     </div>
-    <div style="font-size:12px;color:var(--text-3);margin:8px 2px">ลากตัวละครเพื่อจัดผัง · แตะป้ายเส้นเพื่อแก้ไข · ลากพื้นว่างเพื่อเลื่อน</div>
+    <div style="font-size:12px;color:var(--text-3);margin:8px 2px">ลากตัวละครเพื่อจัดผัง · ใช้สองนิ้วย่อ-ขยาย · แตะป้ายเส้นเพื่อแก้ไข</div>
     <button class="btn btn-primary btn-block" id="btn-add-rel" style="margin-top:4px">+ เพิ่มความสัมพันธ์</button>`;
 
   const svg = host.querySelector('#gsvg');
@@ -44,15 +44,16 @@ export async function render(host, ctx) {
   const edgesG = host.querySelector('#gedges');
   const nodesG = host.querySelector('#gnodes');
 
-  let view = { x: 40, y: 40, s: 1 };
+  // ต้องแก้ค่าในอ็อบเจกต์เดิมเสมอ (bindPanZoom ถืออ้างอิงตัวนี้ไว้) ห้ามสร้างตัวใหม่ทับ
+  const view = { x: 40, y: 40, s: 1 };
   // จัดให้เห็นทั้งผังตอนเปิด
   const fit = () => {
     const xs = chars.map((c) => positions[c.id].x), ys = chars.map((c) => positions[c.id].y);
     const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60;
     const minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 70;
     const w = svg.clientWidth || 360, h = svg.clientHeight || 400;
-    const s = Math.min(1.4, w / (maxX - minX), h / (maxY - minY));
-    view = { s, x: (w - (maxX + minX) * s) / 2, y: (h - (maxY + minY) * s) / 2 };
+    const s = clampZoom(Math.min(1.4, w / (maxX - minX), h / (maxY - minY)));
+    Object.assign(view, { s, x: (w - (maxX + minX) * s) / 2, y: (h - (maxY + minY) * s) / 2 });
     applyView();
   };
   const applyView = () => {
@@ -189,27 +190,15 @@ export async function render(host, ctx) {
     });
   }
 
-  // ---------- แพนพื้นหลัง ----------
-  let panning = false, panStart = null, viewStart = null;
-  svg.addEventListener('pointerdown', (e) => {
-    panning = true;
-    panStart = { x: e.clientX, y: e.clientY };
-    viewStart = { ...view };
-    svg.setPointerCapture(e.pointerId);
-  });
-  svg.addEventListener('pointermove', (e) => {
-    if (!panning) return;
-    view.x = viewStart.x + (e.clientX - panStart.x);
-    view.y = viewStart.y + (e.clientY - panStart.y);
-    applyView();
-  });
-  svg.addEventListener('pointerup', () => { panning = false; });
+  // ---------- เลื่อน/ซูม (สองนิ้วย่อ-ขยายได้) ----------
+  bindPanZoom(svg, view, applyView);
 
   const zoom = (f) => {
     const w = svg.clientWidth / 2, h = svg.clientHeight / 2;
-    view.x = w - (w - view.x) * f;
-    view.y = h - (h - view.y) * f;
-    view.s *= f;
+    const s = clampZoom(view.s * f), k = s / view.s;
+    view.x = w - (w - view.x) * k;
+    view.y = h - (h - view.y) * k;
+    view.s = s;
     applyView();
   };
   host.querySelector('#z-in').onclick = () => zoom(1.25);

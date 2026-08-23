@@ -122,9 +122,17 @@ async function init() {
     navigator.storage.persist().catch(() => {});
   }
 
-  // service worker
+  // service worker — ข้ามตอนรันในเครื่อง (dev) ไม่งั้น cache จะบังโค้ดที่เพิ่งแก้
+  const isDev = ['localhost', '127.0.0.1'].includes(location.hostname);
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (isDev) {
+      navigator.serviceWorker.getRegistrations()
+        .then((rs) => rs.forEach((r) => r.unregister()))
+        .then(() => caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))))
+        .catch(() => {});
+    } else {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
   }
 
   window.addEventListener('hashchange', route);

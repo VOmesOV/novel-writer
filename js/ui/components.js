@@ -140,6 +140,76 @@ export function bindColorPicker(container, onPick) {
   });
 }
 
+// ---------- เลื่อน/ซูมผัง (ลากนิ้วเดียว = เลื่อน, สองนิ้ว = ย่อ-ขยาย, ล้อเมาส์ = ซูม) ----------
+export const clampZoom = (s) => Math.min(3, Math.max(0.25, s));
+
+export function bindPanZoom(svg, view, onChange) {
+  const pts = new Map();
+  let mode = null, start = null;
+
+  const beginPan = (x, y) => {
+    mode = 'pan';
+    start = { px: x, py: y, vx: view.x, vy: view.y };
+  };
+  const beginPinch = () => {
+    const [a, b] = [...pts.values()];
+    const r = svg.getBoundingClientRect();
+    mode = 'pinch';
+    start = {
+      dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      mx: (a.x + b.x) / 2 - r.left,
+      my: (a.y + b.y) / 2 - r.top,
+      vx: view.x, vy: view.y, vs: view.s,
+    };
+  };
+  // ซูมโดยยึดจุดกลางนิ้ว/เคอร์เซอร์ไว้กับที่
+  const zoomAt = (mx, my, s, base) => {
+    const k = s / base.vs;
+    view.s = s;
+    view.x = mx - (mx - base.vx) * k;
+    view.y = my - (my - base.vy) * k;
+    onChange();
+  };
+
+  svg.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    svg.setPointerCapture(e.pointerId);
+    if (pts.size >= 2) beginPinch();
+    else beginPan(e.clientX, e.clientY);
+  });
+
+  svg.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      zoomAt(start.mx, start.my, clampZoom(start.vs * (dist / start.dist)), start);
+    } else if (mode === 'pan' && pts.size === 1) {
+      view.x = start.vx + (e.clientX - start.px);
+      view.y = start.vy + (e.clientY - start.py);
+      onChange();
+    }
+  });
+
+  const end = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size === 1) {
+      const [p] = [...pts.values()];
+      beginPan(p.x, p.y); // ยกนิ้วไปหนึ่ง → กลับไปโหมดลาก
+    } else if (!pts.size) mode = null;
+  };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    const base = { vx: view.x, vy: view.y, vs: view.s };
+    zoomAt(e.clientX - r.left, e.clientY - r.top, clampZoom(view.s * (e.deltaY < 0 ? 1.1 : 1 / 1.1)), base);
+  }, { passive: false });
+}
+
 // ---------- ดาวน์โหลดไฟล์ ----------
 export function downloadFile(filename, content, type = 'text/plain') {
   const blob = content instanceof Blob ? content : new Blob([content], { type: type + ';charset=utf-8' });

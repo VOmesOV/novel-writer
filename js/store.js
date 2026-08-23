@@ -113,7 +113,11 @@ export async function createPlace(storyId, data = {}) {
 
 export async function createEvent(storyId, data = {}) {
   const rows = await listEvents(storyId);
-  const ev = { id: uid(), storyId, title: '', description: '', timeLabel: '', placeId: null, characterIds: [], order: rows.length, ...data };
+  const ev = {
+    id: uid(), storyId, title: '', description: '', timeLabel: '',
+    placeId: null, chapterId: null, trackId: null, color: null,
+    characterIds: [], order: rows.length, ...data,
+  };
   await dbPut('events', ev);
   return ev;
 }
@@ -131,8 +135,8 @@ export async function createWorldNote(storyId, data = {}) {
   return n;
 }
 
-export async function createEventLink(storyId, fromId, toId, label, color) {
-  const l = { id: uid(), storyId, fromId, toId, label: label || '', color: color || '#999' };
+export async function createEventLink(storyId, data = {}) {
+  const l = { id: uid(), storyId, fromId: null, toId: null, label: '', color: '#9aa0a6', dashed: false, ...data };
   await dbPut('eventLinks', l);
   return l;
 }
