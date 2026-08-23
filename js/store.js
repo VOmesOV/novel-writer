@@ -57,7 +57,9 @@ export const listChapters = (sid) => listByStory('chapters', sid);
 export const listCharacters = (sid) => listByStory('characters', sid);
 export const listPlaces = (sid) => listByStory('places', sid);
 export const listEvents = (sid) => listByStory('events', sid);
+export const listWorldNotes = (sid) => listByStory('worldNotes', sid);
 export const listRelations = async (sid) => alive(await dbGetBy('relations', 'byStory', sid));
+export const listEventLinks = async (sid) => alive(await dbGetBy('eventLinks', 'byStory', sid));
 
 export async function listPhases(characterId) {
   return sortOrder(alive(await dbGetBy('charPhases', 'byChar', characterId)));
@@ -122,6 +124,19 @@ export async function createRelation(storyId, fromId, toId, label, color) {
   return r;
 }
 
+export async function createWorldNote(storyId, data = {}) {
+  const rows = await listWorldNotes(storyId);
+  const n = { id: uid(), storyId, title: '', content: '', category: 'rule', order: rows.length, updatedAt: now(), ...data };
+  await dbPut('worldNotes', n);
+  return n;
+}
+
+export async function createEventLink(storyId, fromId, toId, label, color) {
+  const l = { id: uid(), storyId, fromId, toId, label: label || '', color: color || '#999' };
+  await dbPut('eventLinks', l);
+  return l;
+}
+
 // ---------- รูปภาพ (เก็บ Blob, ย่อก่อนเก็บ) ----------
 export async function saveImage(storyId, file) {
   const blob = await resizeImage(file, 1280, 0.8);
@@ -150,19 +165,43 @@ export async function deleteImage(imageId) {
   await dbDelete('images', imageId);
 }
 
+// ถอดรหัสรูปด้วย <img> ก่อน (Safari หมุนตาม EXIF ให้ และรองรับ HEIC จากกล้อง iPhone)
+// ถ้าไม่ได้ค่อย fallback เป็น createImageBitmap
+function decodeViaImg(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ src: img, w: img.naturalWidth, h: img.naturalHeight, done: () => URL.revokeObjectURL(url) });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+    img.src = url;
+  });
+}
+
 async function resizeImage(file, maxDim, quality) {
+  let d = null;
   try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    d = await decodeViaImg(file);
+  } catch {
+    try {
+      const bmp = await createImageBitmap(file);
+      d = { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close() };
+    } catch {
+      return file; // ถ้าย่อไม่ได้ (ฟอร์แมตแปลก) เก็บต้นฉบับ
+    }
+  }
+  try {
+    if (!d.w || !d.h) return file;
+    const scale = Math.min(1, maxDim / Math.max(d.w, d.h));
+    const w = Math.max(1, Math.round(d.w * scale)), h = Math.max(1, Math.round(d.h * scale));
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
-    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
-    bmp.close();
+    canvas.getContext('2d').drawImage(d.src, 0, 0, w, h);
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality));
     return blob || file;
   } catch {
-    return file; // ถ้าย่อไม่ได้ (ฟอร์แมตแปลก) เก็บต้นฉบับ
+    return file;
+  } finally {
+    try { d.done(); } catch {}
   }
 }
 
@@ -228,7 +267,7 @@ export function dailyDeltas(stats) {
 }
 
 // ---------- ถังขยะ (soft delete) ----------
-const TRASHABLE = ['stories', 'chapters', 'ideas', 'characters', 'places', 'events'];
+const TRASHABLE = ['stories', 'chapters', 'ideas', 'characters', 'places', 'events', 'worldNotes'];
 
 export async function trashItem(storeName, item) {
   item.deletedAt = now();
@@ -258,12 +297,13 @@ export async function hardDelete(storeName, item) {
       const rows = await dbGetBy(st, 'byStory', sid);
       await dbBulkDelete(st, rows.map((r) => r.id === undefined ? r.key : r.id));
     };
-    for (const st of ['ideas', 'chapters', 'chapterVersions', 'characters', 'charPhases', 'places', 'events', 'relations']) await kill(st);
+    for (const st of ['ideas', 'chapters', 'chapterVersions', 'characters', 'charPhases', 'places', 'events', 'relations', 'worldNotes', 'eventLinks']) await kill(st);
     const stats = await dbGetBy('dailyStats', 'byStory', sid);
     await dbBulkDelete('dailyStats', stats.map((r) => r.key));
     const imgs = await dbGetBy('images', 'byStory', sid);
     for (const im of imgs) await deleteImage(im.id);
     await dbDelete('graphLayout', sid);
+    await dbDelete('eventLayout', sid);
   } else if (storeName === 'chapters') {
     const vers = await dbGetBy('chapterVersions', 'byChapter', item.id);
     await dbBulkDelete('chapterVersions', vers.map((v) => v.id));
@@ -271,9 +311,14 @@ export async function hardDelete(storeName, item) {
     const phases = await dbGetBy('charPhases', 'byChar', item.id);
     for (const p of phases) { if (p.imageId) await deleteImage(p.imageId); }
     await dbBulkDelete('charPhases', phases.map((p) => p.id));
+    if (item.imageId) await deleteImage(item.imageId);
+    for (const gid of item.galleryIds || []) await deleteImage(gid);
     // ลบเส้นความสัมพันธ์ที่เกี่ยวข้อง
     const rels = await dbGetBy('relations', 'byStory', item.storyId);
     await dbBulkDelete('relations', rels.filter((r) => r.fromId === item.id || r.toId === item.id).map((r) => r.id));
+  } else if (storeName === 'events') {
+    const links = await dbGetBy('eventLinks', 'byStory', item.storyId);
+    await dbBulkDelete('eventLinks', links.filter((l) => l.fromId === item.id || l.toId === item.id).map((l) => l.id));
   } else if (storeName === 'places' && item.imageId) {
     await deleteImage(item.imageId);
   }

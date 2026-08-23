@@ -1,9 +1,9 @@
 // db.js — IndexedDB wrapper (Promise-based, ไม่ใช้ library)
 const DB_NAME = 'webwriter';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 // stores ที่มี index byStory (storyId)
-const STORY_STORES = ['ideas', 'chapters', 'chapterVersions', 'characters', 'charPhases', 'places', 'images', 'events', 'relations', 'dailyStats'];
+const STORY_STORES = ['ideas', 'chapters', 'chapterVersions', 'characters', 'charPhases', 'places', 'images', 'events', 'relations', 'dailyStats', 'worldNotes', 'eventLinks'];
 
 let _db = null;
 
@@ -37,6 +37,10 @@ export function openDB() {
       mk('graphLayout', 'storyId');
       mk('dailyStats', 'key', [{ name: 'byStory', key: 'storyId' }]);
       mk('settings', 'key');
+      // v2: ข้อมูลโลก + ผังใยเหตุการณ์
+      mk('worldNotes', 'id', [{ name: 'byStory', key: 'storyId' }]);
+      mk('eventLinks', 'id', [{ name: 'byStory', key: 'storyId' }]);
+      mk('eventLayout', 'storyId');
     };
     req.onsuccess = () => { _db = req.result; resolve(_db); };
     req.onerror = () => reject(req.error);
@@ -111,4 +115,4 @@ export async function dbClear(store) {
   await txDone(tx);
 }
 
-export const ALL_STORES = ['stories', ...STORY_STORES, 'graphLayout', 'settings'];
+export const ALL_STORES = ['stories', ...STORY_STORES, 'graphLayout', 'eventLayout', 'settings'];

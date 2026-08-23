@@ -11,7 +11,7 @@ import * as more from './ui/more.js';
 const TABS = [
   { id: 'write', label: 'เขียน', icon: '✍️', view: write },
   { id: 'plot', label: 'พล็อต', icon: '🗂️', view: plot },
-  { id: 'world', label: 'ตัวละคร', icon: '👥', view: world },
+  { id: 'world', label: 'โลก', icon: '🌍', view: world },
   { id: 'more', label: 'อื่น ๆ', icon: '☰', view: more },
 ];
 

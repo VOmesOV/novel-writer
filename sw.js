@@ -1,6 +1,6 @@
 // sw.js — service worker: cache-first เพื่อใช้งานออฟไลน์
 // อัปเดตแอปเมื่อไร ให้ bump เลขเวอร์ชันนี้เสมอ
-const CACHE = 'webwriter-v1';
+const CACHE = 'webwriter-v2';
 
 const ASSETS = [
   './',
@@ -18,7 +18,9 @@ const ASSETS = [
   './js/ui/ideas.js',
   './js/ui/timeline.js',
   './js/ui/graph.js',
+  './js/ui/eventmap.js',
   './js/ui/characters.js',
+  './js/ui/worldnotes.js',
   './js/ui/stats.js',
   './js/ui/more.js',
   './js/ui/versions.js',

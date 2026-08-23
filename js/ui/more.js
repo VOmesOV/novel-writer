@@ -8,6 +8,7 @@ import { applyTheme } from '../app.js';
 const STORE_LABEL = {
   stories: '📖 เรื่อง', chapters: '📄 ตอน', ideas: '💡 ไอเดีย',
   characters: '👤 ตัวละคร', places: '🗺 สถานที่', events: '⏱ เหตุการณ์',
+  worldNotes: '🌍 ข้อมูลโลก',
 };
 
 export async function render(main, ctx) {
@@ -48,6 +49,11 @@ export async function render(main, ctx) {
         <span class="mi-label">ขนาดตัวอักษรหน้าเขียน<div class="mi-note">${settings.fontSize || 18}px</div></span>
         <span style="color:var(--text-3)">›</span>
       </button>
+      <button class="menu-item" id="m-indent">
+        <span class="mi-icon">↪️</span>
+        <span class="mi-label">ย่อหน้าอัตโนมัติเมื่อขึ้นบรรทัดใหม่<div class="mi-note">${settings.autoIndent !== false ? 'เปิดอยู่ — กด Enter แล้วเยื้องให้เอง' : 'ปิดอยู่'}</div></span>
+        <span style="color:${settings.autoIndent !== false ? 'var(--ok)' : 'var(--text-3)'};font-size:13px;font-weight:700">${settings.autoIndent !== false ? 'เปิด' : 'ปิด'}</span>
+      </button>
     </div>
     <p style="font-size:12px;color:var(--text-3);margin-top:18px;line-height:1.7">
       ข้อมูลทั้งหมดเก็บอยู่ในเครื่องนี้ ไม่ผ่านเซิร์ฟเวอร์<br>
@@ -60,6 +66,13 @@ export async function render(main, ctx) {
   main.querySelector('#m-import').onclick = () => openImportModal();
   main.querySelector('#m-txt').onclick = () => exportStoryTxt(ctx.story);
   main.querySelector('#m-trash').onclick = () => openTrashModal(() => render(main, ctx));
+
+  main.querySelector('#m-indent').onclick = async () => {
+    const on = settings.autoIndent !== false;
+    await saveSettings({ autoIndent: !on });
+    toast(!on ? 'เปิดย่อหน้าอัตโนมัติแล้ว' : 'ปิดย่อหน้าอัตโนมัติแล้ว');
+    render(main, ctx);
+  };
 
   main.querySelector('#m-theme').onclick = () => {
     openModal({

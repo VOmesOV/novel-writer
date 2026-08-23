@@ -79,7 +79,7 @@ export function openImportModal(onDone) {
           เลือกไฟล์สำรอง (.json) ที่เคยบันทึกไว้<br>
           ⚠️ ข้อมูลที่อยู่ในแอปตอนนี้จะถูก<b>แทนที่ทั้งหมด</b>ด้วยข้อมูลในไฟล์</p>
         <label class="photo-pick"><span>📂 แตะเพื่อเลือกไฟล์สำรอง</span>
-          <input type="file" accept=".json,application/json" id="imp-file" hidden></label>`;
+          <input type="file" accept=".json,application/json" id="imp-file" class="file-hidden"></label>`;
       body.querySelector('#imp-file').onchange = async (e) => {
         const f = e.target.files[0];
         if (!f) return;

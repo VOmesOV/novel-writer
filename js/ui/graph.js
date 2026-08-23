@@ -14,7 +14,7 @@ export async function render(host, ctx) {
 
   if (!chars.length) {
     host.innerHTML = `<div class="empty-state"><div class="big">🕸</div>
-      <p>ผังความสัมพันธ์จะแสดงเมื่อมีตัวละคร<br>เพิ่มตัวละครได้ที่แท็บ "ตัวละคร"</p></div>`;
+      <p>ผังความสัมพันธ์จะแสดงเมื่อมีตัวละคร<br>เพิ่มตัวละครได้ที่แท็บ "โลก"</p></div>`;
     return;
   }
 
@@ -116,27 +116,28 @@ export async function render(host, ctx) {
       circle.setAttribute('stroke-width', '3');
       g.appendChild(circle);
 
-      // ถ้ามีรูปในช่วงแรกของตัวละคร ใช้เป็น avatar
-      const phases = await listPhases(c.id);
-      const withImg = phases.find((ph) => ph.imageId);
-      if (withImg) {
-        const url = await imageUrl(withImg.imageId);
-        if (url) {
-          const clipId = `clip-${c.id}`;
-          const clip = document.createElementNS(NS, 'clipPath');
-          clip.setAttribute('id', clipId);
-          const cc = document.createElementNS(NS, 'circle');
-          cc.setAttribute('r', R - 2);
-          clip.appendChild(cc);
-          defs.appendChild(clip);
-          const img = document.createElementNS(NS, 'image');
-          img.setAttribute('href', url);
-          img.setAttribute('x', -R); img.setAttribute('y', -R);
-          img.setAttribute('width', R * 2); img.setAttribute('height', R * 2);
-          img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-          img.setAttribute('clip-path', `url(#${clipId})`);
-          g.appendChild(img);
-        }
+      // avatar: รูปโปรไฟล์ก่อน ถ้าไม่มีใช้รูปช่วงแรกของตัวละคร
+      let avatarUrl = c.imageId ? await imageUrl(c.imageId) : null;
+      if (!avatarUrl) {
+        const phases = await listPhases(c.id);
+        const withImg = phases.find((ph) => ph.imageId);
+        if (withImg) avatarUrl = await imageUrl(withImg.imageId);
+      }
+      if (avatarUrl) {
+        const clipId = `clip-${c.id}`;
+        const clip = document.createElementNS(NS, 'clipPath');
+        clip.setAttribute('id', clipId);
+        const cc = document.createElementNS(NS, 'circle');
+        cc.setAttribute('r', R - 2);
+        clip.appendChild(cc);
+        defs.appendChild(clip);
+        const img = document.createElementNS(NS, 'image');
+        img.setAttribute('href', avatarUrl);
+        img.setAttribute('x', -R); img.setAttribute('y', -R);
+        img.setAttribute('width', R * 2); img.setAttribute('height', R * 2);
+        img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+        img.setAttribute('clip-path', `url(#${clipId})`);
+        g.appendChild(img);
       } else {
         const init = document.createElementNS(NS, 'text');
         init.setAttribute('y', '6');

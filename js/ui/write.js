@@ -7,10 +7,12 @@ import { openVersionsModal } from './versions.js';
 
 let chapters = [];
 let expandedId = null;
+let autoIndent = true;
 
 export async function render(main, ctx) {
   chapters = await listChapters(ctx.storyId);
   const settings = await getSettings();
+  autoIndent = settings.autoIndent !== false; // default: เปิด
   expandedId = (settings.expandedChapters || {})[ctx.storyId] || null;
   if (expandedId && !chapters.some((c) => c.id === expandedId)) expandedId = null;
 
@@ -145,6 +147,19 @@ function bindChapter(el, ch, main, ctx) {
     status.classList.remove('saved');
     doCount();
     doSave();
+  });
+
+  // ขึ้นบรรทัดใหม่ = ย่อหน้าให้อัตโนมัติ (แท็บ 1 ตัว ลบเองได้ / ปิดได้ในแท็บ อื่น ๆ)
+  ta.addEventListener('keydown', (e) => {
+    if (!autoIndent || e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      ta.setRangeText('\n\t', ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (ta.value === '' && e.key.length === 1) {
+      // ตัวอักษรแรกของตอนที่ยังว่าง: ย่อหน้าแรกให้ด้วย
+      ta.setRangeText('\t', 0, 0, 'end');
+    }
   });
 
   titleInput.addEventListener('input', () => {
