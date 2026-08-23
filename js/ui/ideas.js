@@ -2,7 +2,10 @@
 import { listIdeas, createIdea, put, trashItem, getSettings, saveSettings } from '../store.js';
 import { esc, toast, openModal, confirmDialog, colorPickerHtml, bindColorPicker } from './components.js';
 import * as timeline from './timeline.js';
+import * as eventmap from './eventmap.js';
 import * as graph from './graph.js';
+import * as arcs from './arcs.js';
+import { createArcFromIdea } from './arcs.js';
 
 const STATUS = {
   candidate: { label: '💡 กำลังพิจารณา', cls: 'st-candidate' },
@@ -14,26 +17,41 @@ let filter = 'all';
 let compareMode = false;
 let checked = new Set();
 
+// มุมมองย่อยของแท็บพล็อต — เรียงจาก "คิด" → "วางโครง" → "ลงลำดับ" → "ดูความสัมพันธ์"
+const VIEWS = [
+  { id: 'cards', label: '💡 ไอเดีย' },
+  { id: 'arcs', label: '📚 อาร์ค' },
+  { id: 'timeline', label: '⏱ Timeline' },
+  { id: 'map', label: '🕸 โครงสร้าง' },
+  { id: 'graph', label: '👥 ความสัมพันธ์' },
+];
+
+// ของเดิมเคยซ่อนมุมมองโครงสร้างไว้ใต้ไทม์ไลน์ — ย้ายขึ้นมาเป็นระดับเดียวกัน
+function resolveView(settings) {
+  const v = settings.lastPlotView || 'cards';
+  if (v === 'timeline' && settings.timelineMode === 'map') return 'map';
+  return VIEWS.some((x) => x.id === v) ? v : 'cards';
+}
+
 export async function render(main, ctx) {
   const settings = await getSettings();
-  const view = settings.lastPlotView || 'cards';
+  const view = resolveView(settings);
   compareMode = false;
   checked = new Set();
 
   main.innerHTML = `
-    <div class="seg" style="margin-bottom:14px">
-      <button data-v="cards" class="${view === 'cards' ? 'active' : ''}">💡 ไอเดีย</button>
-      <button data-v="timeline" class="${view === 'timeline' ? 'active' : ''}">⏱ ไทม์ไลน์</button>
-      <button data-v="graph" class="${view === 'graph' ? 'active' : ''}">🕸 ความสัมพันธ์</button>
+    <div class="view-nav">
+      ${VIEWS.map((v) => `<button class="chip ${view === v.id ? 'active' : ''}" data-v="${v.id}">${v.label}</button>`).join('')}
     </div>
     <div id="plot-view"></div>`;
 
-  main.querySelectorAll('.seg button').forEach((btn) => {
+  main.querySelectorAll('[data-v]').forEach((btn) => {
     btn.onclick = async () => {
-      main.querySelectorAll('.seg button').forEach((b) => b.classList.remove('active'));
+      main.querySelectorAll('[data-v]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       await saveSettings({ lastPlotView: btn.dataset.v });
       showView(btn.dataset.v, main, ctx);
+      btn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
     };
   });
 
@@ -44,7 +62,9 @@ function showView(view, main, ctx) {
   const host = main.querySelector('#plot-view');
   host.innerHTML = '';
   if (view === 'cards') renderCards(host, ctx);
+  else if (view === 'arcs') arcs.render(host, ctx);
   else if (view === 'timeline') timeline.render(host, ctx);
+  else if (view === 'map') eventmap.render(host, ctx);
   else graph.render(host, ctx);
 }
 
@@ -138,7 +158,9 @@ function editIdeaModal(idea, ctx, onDone) {
           </div></div>
         <div class="field"><label>สี</label>${colorPickerHtml(data.color)}</div>
         <button class="btn btn-primary btn-block" id="i-save">บันทึก</button>
-        ${isNew ? '' : '<button class="btn btn-ghost btn-block" id="i-del" style="margin-top:8px;color:var(--danger)">ลบไอเดีย (ลงถังขยะ)</button>'}`;
+        ${isNew ? '' : `
+          <button class="btn btn-soft btn-block" id="i-arc" style="margin-top:8px">📚 สร้างอาร์คจากไอเดียนี้</button>
+          <button class="btn btn-ghost btn-block" id="i-del" style="margin-top:8px;color:var(--danger)">ลบไอเดีย (ลงถังขยะ)</button>`}`;
 
       let status = data.status, color = data.color;
       body.querySelectorAll('#i-status button').forEach((b) => {
@@ -159,6 +181,18 @@ function editIdeaModal(idea, ctx, onDone) {
           Object.assign(idea, { title, content, status, color, updatedAt: Date.now() });
           await put('ideas', idea);
         }
+        close();
+        onDone();
+      };
+
+      const toArc = body.querySelector('#i-arc');
+      if (toArc) toArc.onclick = async () => {
+        const ok = await confirmDialog(
+          `สร้างอาร์คจาก "${idea.title || 'ไม่มีชื่อ'}" ?\nจะคัดลอกชื่อกับรายละเอียดไปตั้งเป็นอาร์ค แล้วค่อยผูกเหตุการณ์/ตอนเข้าไปทีหลัง\n(ไอเดียเดิมยังอยู่ครบ)`,
+          { okText: 'สร้างอาร์ค' }
+        );
+        if (!ok) return;
+        await createArcFromIdea(ctx, idea);
         close();
         onDone();
       };

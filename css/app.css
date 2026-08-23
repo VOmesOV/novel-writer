@@ -617,6 +617,91 @@ body.typing .fab-note { bottom: calc(var(--safe-bottom) + 14px); }
 }
 .tl-parallel .tl-item { margin-bottom: 8px; }
 
+/* ---------- เมนูมุมมองย่อย (เลื่อนแนวนอนได้) ---------- */
+.view-nav {
+  display: flex; gap: 6px; overflow-x: auto;
+  padding: 2px 0 12px; scrollbar-width: none;
+}
+.view-nav::-webkit-scrollbar { display: none; }
+.view-note { font-size: 12.5px; color: var(--text-2); line-height: 1.6; margin: 0 2px 12px; }
+.hint-sm { font-size: 12px; color: var(--text-3); line-height: 1.5; margin-top: 4px; }
+.pick-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+.pick-empty { font-size: 12.5px; color: var(--text-3); }
+.locked-field {
+  background: var(--bg-sunken); border: 1px solid var(--line); border-radius: 11px;
+  padding: 10px 12px; font-weight: 600;
+}
+.map-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.map-actions .btn { flex: 1; }
+.map-legend { font-size: 10.5px; color: var(--text-3); margin: 8px 2px 0; line-height: 1.5; }
+
+/* ---------- อาร์ค ---------- */
+.arc-card { margin-bottom: 12px; border-left: 4px solid var(--accent); }
+.arc-head { display: flex; align-items: center; gap: 9px; }
+.arc-num {
+  width: 22px; height: 22px; border-radius: 7px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800; color: #fff;
+}
+.arc-name { font-weight: 700; flex: 1; min-width: 0; }
+.arc-summary {
+  font-size: 13.5px; color: var(--text-2); white-space: pre-wrap; margin-top: 6px;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.arc-summary.empty { color: var(--text-3); font-style: italic; }
+.arc-loose {
+  font-size: 12.5px; color: var(--text-3); text-align: center;
+  padding: 10px; background: var(--bg-sunken); border-radius: 12px; margin-top: 4px;
+}
+.tl-arc-head {
+  font-size: 12px; font-weight: 800; color: var(--arc, var(--text-2));
+  margin: 16px 0 8px -21px; padding-left: 4px;
+  border-left: 3px solid var(--arc, var(--line));
+  letter-spacing: 0.2px;
+}
+.tl-arc-head:first-child { margin-top: 0; }
+.tl-arc-head.none { color: var(--text-3); border-left-color: var(--line); }
+
+/* ---------- กล่องแนวเรื่องในหน้าเขียน ---------- */
+.guide-empty {
+  width: 100%; text-align: left; margin-bottom: 10px;
+  font-size: 13px; color: var(--text-3);
+  border: 1.5px dashed var(--line); border-radius: 11px; padding: 9px 12px;
+}
+.guide-box {
+  border: 1px solid var(--line); border-left: 3px solid var(--arc, var(--accent));
+  border-radius: 11px; background: var(--bg-sunken);
+  margin-bottom: 12px; overflow: hidden;
+  position: sticky; top: calc(var(--header-h) + var(--safe-top) + 34px); z-index: 20;
+}
+.guide-head {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 9px 11px; text-align: left; font-size: 13px;
+}
+.guide-icon { flex: none; }
+.guide-sum {
+  flex: 1; min-width: 0; color: var(--text-2); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.guide-caret { flex: none; color: var(--text-3); font-size: 11px; }
+.guide-body { display: none; padding: 0 12px 11px; font-size: 13px; }
+.guide-box.open .guide-body { display: block; }
+.guide-arc { font-weight: 700; color: var(--arc, var(--accent)); margin-bottom: 7px; }
+.guide-arc-sum { font-weight: 400; color: var(--text-2); white-space: pre-wrap; margin-top: 2px; }
+.guide-outline {
+  white-space: pre-wrap; color: var(--text); line-height: 1.65;
+  padding: 8px 0; border-top: 1px solid var(--line);
+}
+.guide-events { padding-top: 8px; border-top: 1px solid var(--line); }
+.guide-label { font-size: 11.5px; font-weight: 700; color: var(--text-3); margin-bottom: 4px; }
+.guide-ev { color: var(--text-2); line-height: 1.6; }
+.guide-ev-d { color: var(--text-3); }
+.guide-edit-btn { margin-top: 10px; }
+
+.link-row .link-dir {
+  width: 10px; height: 10px; border-radius: 3px; flex: none;
+}
+
 @media (min-width: 700px) {
   .idea-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .idea-grid .idea-card { margin-bottom: 0; }

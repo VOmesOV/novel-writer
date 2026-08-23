@@ -1,18 +1,22 @@
 // write.js — หน้าเขียน: ทุกตอนอยู่บนจอเดียว ยุบ/กางได้ นับคำรายตอน autosave
-import { listChapters, createChapter, saveChapter, trashItem, saveVersion, autoSnapshot, getSettings, saveSettings, dbBulkPut } from '../store.js';
+import { listChapters, createChapter, saveChapter, trashItem, saveVersion, autoSnapshot, getSettings, saveSettings, dbBulkPut, listEvents, put } from '../store.js';
 import { countWords, fmtNum } from '../wordcount.js';
-import { esc, debounce, toast, actionSheet, confirmDialog, downloadFile, copyText, fmtDate } from './components.js';
+import { esc, debounce, toast, actionSheet, confirmDialog, downloadFile, copyText, fmtDate, openModal } from './components.js';
 import { openSheet } from './sheet.js';
 import { openVersionsModal } from './versions.js';
+import { arcsOf, arcById } from './arcs.js';
 
 let chapters = [];
+let events = [];
 let expandedId = null;
 let autoIndent = true;
+let guideOpen = true;
 
 export async function render(main, ctx) {
-  chapters = await listChapters(ctx.storyId);
+  [chapters, events] = await Promise.all([listChapters(ctx.storyId), listEvents(ctx.storyId)]);
   const settings = await getSettings();
   autoIndent = settings.autoIndent !== false; // default: เปิด
+  guideOpen = settings.guideOpen !== false;
   expandedId = (settings.expandedChapters || {})[ctx.storyId] || null;
   if (expandedId && !chapters.some((c) => c.id === expandedId)) expandedId = null;
 
@@ -87,6 +91,7 @@ function renderList(main, ctx) {
           <span>·</span><span>แก้ล่าสุด ${fmtDate(ch.updatedAt)}</span>
           <span class="spacer"></span>
         </div>
+        ${expanded ? guideHtml(ch, ctx) : ''}
         <textarea class="chapter-textarea" placeholder="เริ่มเขียนตรงนี้…"></textarea>
       </div>
     </div>`;
@@ -95,6 +100,73 @@ function renderList(main, ctx) {
   chapters.forEach((ch) => {
     const el = list.querySelector(`[data-chid="${ch.id}"]`);
     bindChapter(el, ch, main, ctx);
+  });
+}
+
+// ---------- กล่องแนวเรื่อง (guideline) กันเขียนหลุดทะเล ----------
+function chapterEvents(ch) {
+  return events.filter((e) => e.chapterId === ch.id);
+}
+
+function guideHtml(ch, ctx) {
+  const arc = arcById(ctx, ch.arcId);
+  const evs = chapterEvents(ch);
+  const hasAny = arc || (ch.outline && ch.outline.trim()) || evs.length;
+  if (!hasAny) {
+    return `<button class="guide-empty" data-guide-edit>＋ ใส่แนวเรื่องของตอนนี้ (กันเขียนหลุด)</button>`;
+  }
+  const summary = (ch.outline || '').trim().split('\n').find((l) => l.trim())
+    || (arc ? arc.name : `${evs.length} เหตุการณ์ในตอนนี้`);
+  return `
+    <div class="guide-box ${guideOpen ? 'open' : ''}" data-guide style="${arc ? `--arc:${arc.color}` : ''}">
+      <button class="guide-head" data-guide-toggle>
+        <span class="guide-icon">📋</span>
+        <span class="guide-sum">${esc(summary)}</span>
+        <span class="guide-caret">${guideOpen ? '▾' : '▸'}</span>
+      </button>
+      <div class="guide-body">
+        ${arc ? `<div class="guide-arc">📚 ${esc(arc.name)}${arc.summary ? `<div class="guide-arc-sum">${esc(arc.summary)}</div>` : ''}</div>` : ''}
+        ${ch.outline && ch.outline.trim() ? `<div class="guide-outline">${esc(ch.outline)}</div>` : ''}
+        ${evs.length ? `<div class="guide-events">
+          <div class="guide-label">⏱ เหตุการณ์ที่ผูกกับตอนนี้</div>
+          ${evs.map((e) => `<div class="guide-ev">• ${esc(e.title || 'ไม่มีชื่อ')}${e.description ? `<span class="guide-ev-d"> — ${esc(e.description.split('\n')[0])}</span>` : ''}</div>`).join('')}
+        </div>` : ''}
+        <button class="btn btn-ghost btn-sm guide-edit-btn" data-guide-edit>✏️ แก้แนวเรื่อง / อาร์ค</button>
+      </div>
+    </div>`;
+}
+
+function openGuideModal(ch, main, ctx) {
+  const arcs = arcsOf(ctx);
+  openModal({
+    title: `แนวเรื่อง: ${ch.title}`,
+    render: (body, close) => {
+      const evs = chapterEvents(ch);
+      body.innerHTML = `
+        <div class="field"><label>📚 อาร์ค (ตอนนี้อยู่ช่วงไหนของเรื่อง)</label>
+          ${arcs.length ? `<select class="select" id="g-arc">
+            <option value="">— ไม่ระบุ —</option>
+            ${arcs.map((a) => `<option value="${a.id}" ${a.id === ch.arcId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+          </select>` : '<div class="hint-sm">ยังไม่มีอาร์ค — สร้างได้ที่แท็บ พล็อต › 📚 อาร์ค</div>'}</div>
+        <div class="field"><label>📋 แนวเรื่องหลักของตอนนี้</label>
+          <textarea class="textarea" id="g-outline" rows="6"
+            placeholder="ตอนนี้ต้องเล่าอะไรให้จบ เปิดฉากยังไง จบตรงไหน อารมณ์ประมาณไหน…">${esc(ch.outline || '')}</textarea>
+          <div class="hint-sm">จะแสดงค้างไว้ด้านบนตอนพิมพ์ กันเขียนหลุดออกนอกเรื่อง</div></div>
+        ${evs.length ? `<div class="field"><label>⏱ เหตุการณ์ที่ผูกกับตอนนี้</label>
+          ${evs.map((e) => `<div class="guide-ev">• ${esc(e.title || 'ไม่มีชื่อ')}</div>`).join('')}
+          <div class="hint-sm">ผูกเหตุการณ์เพิ่มได้ที่แท็บ พล็อต › เลือกเหตุการณ์ › "📄 ตอนที่เกี่ยวข้อง"</div></div>`
+        : '<div class="hint-sm" style="margin-bottom:14px">ยังไม่มีเหตุการณ์ผูกกับตอนนี้ — ผูกได้ที่แท็บ พล็อต › เลือกเหตุการณ์ › "📄 ตอนที่เกี่ยวข้อง"</div>'}
+        <button class="btn btn-primary btn-block" id="g-save">บันทึก</button>`;
+
+      body.querySelector('#g-save').onclick = async () => {
+        const arcSel = body.querySelector('#g-arc');
+        ch.outline = body.querySelector('#g-outline').value;
+        if (arcSel) ch.arcId = arcSel.value || null;
+        await put('chapters', ch);
+        close();
+        renderList(main, ctx);
+      };
+    },
   });
 }
 
@@ -172,11 +244,26 @@ function bindChapter(el, ch, main, ctx) {
   });
 
   el.querySelector('.ch-menu').onclick = () => chapterMenu(ch, main, ctx);
+
+  // กล่องแนวเรื่อง: พับ/กาง และแก้ไข
+  const toggle = el.querySelector('[data-guide-toggle]');
+  if (toggle) toggle.onclick = async (e) => {
+    e.stopPropagation();
+    guideOpen = !guideOpen;
+    await saveSettings({ guideOpen });
+    const box = el.querySelector('[data-guide]');
+    box.classList.toggle('open', guideOpen);
+    box.querySelector('.guide-caret').textContent = guideOpen ? '▾' : '▸';
+  };
+  el.querySelectorAll('[data-guide-edit]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); openGuideModal(ch, main, ctx); };
+  });
 }
 
 async function chapterMenu(ch, main, ctx) {
   const act = await actionSheet([
-    { label: 'คัดลอกทั้งตอน', icon: '📋' },
+    { label: 'แนวเรื่อง / อาร์คของตอนนี้', icon: '📋' },
+    { label: 'คัดลอกทั้งตอน', icon: '📄' },
     { label: 'แชร์ / ส่งออกตอนนี้', icon: '📤' },
     { label: 'ดาวน์โหลดเป็น .txt', icon: '💾' },
     { label: 'บันทึกเวอร์ชันตอนนี้', icon: '🕐' },
@@ -189,7 +276,9 @@ async function chapterMenu(ch, main, ctx) {
   if (!act) return;
   const text = `${ch.title}\n\n${ch.content || ''}`;
 
-  if (act.label === 'คัดลอกทั้งตอน') {
+  if (act.label.startsWith('แนวเรื่อง')) {
+    openGuideModal(ch, main, ctx);
+  } else if (act.label === 'คัดลอกทั้งตอน') {
     await copyText(text);
     toast('คัดลอกแล้ว');
   } else if (act.label.startsWith('แชร์')) {

@@ -77,7 +77,7 @@ export async function createIdea(storyId, data = {}) {
 
 export async function createChapter(storyId, data = {}) {
   const rows = await listChapters(storyId);
-  const ch = { id: uid(), storyId, title: `ตอนที่ ${rows.length + 1}`, content: '', order: rows.length, status: 'draft', wordCount: 0, updatedAt: now(), ...data };
+  const ch = { id: uid(), storyId, title: `ตอนที่ ${rows.length + 1}`, content: '', order: rows.length, status: 'draft', wordCount: 0, arcId: null, outline: '', updatedAt: now(), ...data };
   await dbPut('chapters', ch);
   return ch;
 }
@@ -115,7 +115,7 @@ export async function createEvent(storyId, data = {}) {
   const rows = await listEvents(storyId);
   const ev = {
     id: uid(), storyId, title: '', description: '', timeLabel: '',
-    placeId: null, chapterId: null, trackId: null, color: null,
+    placeId: null, chapterId: null, trackId: null, arcId: null, color: null,
     characterIds: [], order: rows.length, ...data,
   };
   await dbPut('events', ev);
